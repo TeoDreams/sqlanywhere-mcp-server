@@ -1,0 +1,6 @@
+# Dependencies for the SQL Anywhere MCP server (read-only).
+# Versions are minimum floors (>=), not exact pins.
+mcp[cli]>=1.28.1
+pyodbc>=5.3.0
+# Optional but recommended: enables loading credentials from a local .env file.
+python-dotenv>=1.0.0
