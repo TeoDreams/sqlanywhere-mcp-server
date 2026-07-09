@@ -101,6 +101,7 @@ Ask Claude things like:
 - *"Describe the structure of the customers table"*
 - *"Show me the first rows of the products table"*
 - *"How many orders were placed this month?"*
+- *"Will this query use an index, or scan the whole table?"*
 
 Claude uses the two tools on its own:
 
@@ -109,6 +110,7 @@ Claude uses the two tools on its own:
 | `list_tables` | Lists table names (handy for large schemas) |
 | `describe_schema` | Lists tables and columns (structure only, no data) |
 | `run_query` | Runs a `SELECT` and returns the rows (up to the row cap) |
+| `explain_query` | Shows the execution plan of a `SELECT` **without running it** |
 
 ## Security
 
@@ -119,6 +121,21 @@ Claude uses the two tools on its own:
   default 30s, `0` = no limit) aborts queries that run too long.
 - Credentials come only from environment variables or `.env`, and are never printed in
   error messages.
+
+## Query plans
+
+`explain_query` uses SQL Anywhere's `EXPLANATION()` function, which returns the optimizer's
+access plan **without executing the query**. (`GRAPHICAL_PLAN()` is deliberately not used —
+it can execute the statement to collect statistics.)
+
+SQL Anywhere gates plan access behind a database option that is **off by default**. If
+`explain_query` reports that plans are unavailable, a DBA must enable it for your read-only user:
+
+```sql
+SET OPTION readonly_user.QUERY_PLAN_TEXT_ACCESS = ON;
+```
+
+## Troubleshooting
 
 > If `describe_schema` returns nothing, your SQL Anywhere version may expose the schema
 > through `SYS.SYSTAB` / `SYS.SYSTABCOL` instead of the `SYS.SYSTABLE` / `SYS.SYSCOLUMN`

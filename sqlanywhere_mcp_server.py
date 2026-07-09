@@ -42,6 +42,16 @@ def _get_connection():
     return conn
 
 
+def _reject_if_not_readonly(sql):
+    if not sql or not sql.strip():
+        return "Error: the query cannot be empty."
+    if not _SELECT_ONLY.match(sql):
+        return "Error: only queries starting with SELECT are accepted."
+    if _FORBIDDEN_KEYWORDS.search(sql):
+        return "Error: the query contains forbidden keywords (read-only access)."
+    return None
+
+
 @mcp.tool()
 def list_tables(table_filter: str = "") -> str:
     """List the names of the user tables in the SQL Anywhere database.
@@ -149,14 +159,9 @@ def run_query(sql: str) -> str:
     Args:
         sql: the SELECT query to run.
     """
-    if not sql or not sql.strip():
-        return "Error: the query cannot be empty."
-
-    if not _SELECT_ONLY.match(sql):
-        return "Error: only queries starting with SELECT are accepted."
-
-    if _FORBIDDEN_KEYWORDS.search(sql):
-        return "Error: the query contains forbidden keywords (read-only access)."
+    rejection = _reject_if_not_readonly(sql)
+    if rejection:
+        return rejection
 
     try:
         conn = _get_connection()
@@ -185,6 +190,54 @@ def run_query(sql: str) -> str:
         lines.append(f"\n[Result truncated to {MAX_ROWS} rows. Refine the query with more specific filters.]")
 
     return "\n".join(lines)
+
+
+_PLAN_ACCESS_HINT = (
+    "The database option QUERY_PLAN_TEXT_ACCESS is off, so the query plan is not available. "
+    "A DBA has to enable it for the read-only user with: "
+    "SET OPTION <user>.QUERY_PLAN_TEXT_ACCESS = ON;"
+)
+
+
+@mcp.tool()
+def explain_query(sql: str) -> str:
+    """Return the execution plan of a SELECT query without running it.
+
+    Use this to check how the database would run a query (index usage, table
+    scans) before actually executing it.
+
+    Args:
+        sql: the SELECT query to explain.
+    """
+    rejection = _reject_if_not_readonly(sql)
+    if rejection:
+        return rejection
+
+    try:
+        conn = _get_connection()
+    except Exception as exc:
+        return f"Database connection error: {_sanitize_error(exc)}"
+
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT EXPLANATION(?)", [sql])
+        row = cur.fetchone()
+    except Exception as exc:
+        message = _sanitize_error(exc)
+        if "QUERY_PLAN_TEXT_ACCESS" in message.upper():
+            return _PLAN_ACCESS_HINT
+        return f"Error while explaining the query: {message}"
+    finally:
+        conn.close()
+
+    plan = row[0] if row else None
+    if not plan:
+        return "No plan returned."
+
+    if "QUERY_PLAN_TEXT_ACCESS" in str(plan).upper():
+        return _PLAN_ACCESS_HINT
+
+    return str(plan)
 
 
 if __name__ == "__main__":
